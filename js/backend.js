@@ -44,3 +44,20 @@ export async function loadCamera(cfg) {
     return { ok: false, reason: String(err.message || err) };
   }
 }
+
+// Latest printer status from agent/printer.py: { ok, printer (object or null), at (Date or null) }
+export async function loadPrinter(cfg) {
+  if (!cfg.backend) return { ok: false, reason: 'not-configured' };
+  try {
+    const u = new URL(cfg.backend);
+    if (cfg.token) u.searchParams.set('token', cfg.token);
+    u.searchParams.set('action', 'printer');
+    const res = await fetch(u.toString(), { redirect: 'follow', cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (data && data.error) throw new Error(data.error);
+    return { ok: true, printer: data.printer && typeof data.printer === 'object' ? data.printer : null, at: data.at ? new Date(data.at) : null };
+  } catch (err) {
+    return { ok: false, reason: String(err.message || err) };
+  }
+}

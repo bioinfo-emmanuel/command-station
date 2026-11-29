@@ -1,3 +1,6 @@
 agent/config.json
 agent/camera.log
 __pycache__/
+agent/printer.json
+agent/printer.log
+agent/printer_state.json

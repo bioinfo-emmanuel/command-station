@@ -63,3 +63,26 @@ To stop it for good, delete that shortcut and end `pythonw.exe` in Task Manager.
 | `endpoint said: unknown action` / HTML error | Apps Script not redeployed as a New version (step 1). |
 | `ffmpeg` not found | Reopen PowerShell after installing, or restart Windows once. |
 | `Connection ... timed out` | Camera unreachable: laptop on a different network than the camera. |
+
+# Printer agent (Bambu Lab A1 Mini)
+
+Reads live status from the printer over your home network and sends it to the dashboard through the same Apps Script link as the camera. Needs the laptop and the printer on the same network.
+
+## Setup
+
+1. On the printer: **Settings > WLAN / Network > LAN Mode** on (Developer mode is not needed). Note the **IP address**, the **Access code** and the **serial number** (Settings > Device). Give the printer a fixed IP in your router (DHCP reservation) so the address doesn't change.
+2. `pip install paho-mqtt`
+3. Copy `agent\printer.example.json` to `agent\printer.json` and fill in `ip`, `serial` and `access_code`. This file is gitignored. Never paste these three values into chat, an issue or the repo.
+4. Redeploy Apps Script as a New version (see `apps-script/README.md`). `agent\config.json` from the camera setup is reused for the endpoint and token.
+
+## Test, then run
+
+```powershell
+python agent\printer.py --show    # prints what the printer reports, sends nothing
+python agent\printer.py --once    # sends one update and exits
+python agent\printer.py           # runs continuously (Ctrl+C to stop)
+```
+
+To start it hidden at sign-in, use the shortcut recipe from the camera section with `printer.py` instead of `camera.py` (name it "Command Station Printer"). Errors go to `agent\printer.log`. Finished jobs are remembered in `agent\printer_state.json` for "Last job" and "Prints today".
+
+If the laptop is asleep or the printer is off, the dashboard card shows "Resting" after 5 minutes without data.

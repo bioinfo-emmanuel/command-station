@@ -57,7 +57,7 @@ js/config.js      on-device settings (localStorage)
 js/weather.js     live forecast from Open-Meteo, with cached and sample fallbacks
 js/flood.js       rain-only flood watch heuristic
 js/backend.js     reads calendar, tasks, Sheet tabs and the camera snapshot from your Apps Script link
-agent/            Windows script that sends camera snapshots (setup in its README)
+agent/            Windows scripts that send camera snapshots and printer status (setup in its README)
 apps-script/      the script you paste into Google (setup in its README)
 templates/        starter CSVs for the Sheet tabs
 sw.js, manifest.webmanifest, icons/   installable app support
@@ -70,7 +70,8 @@ sw.js, manifest.webmanifest, icons/   installable app support
 | Weather, heat index, rain outlook | Open-Meteo, from the tablet | Live |
 | Calendar, tasks, Sheet tabs | Your own Google Apps Script | Cards built; show sample data until the link is connected |
 | Camera snapshot | `agent/camera.py` on the laptop, via your Apps Script | Live once the script runs; otherwise resting or sample |
-| Printer, laptop stats | Local agent at home | Cards built with sample visuals; agent not built yet |
+| Printer | `agent/printer.py` on the laptop (local MQTT to the Bambu A1 Mini), via your Apps Script | Live once the script runs; otherwise resting or sample |
+| Laptop stats | Local agent at home | Not built yet |
 
 The flood watch is a rain-only estimate from forecast rainfall. It is not a river-level reading.
 
@@ -82,6 +83,6 @@ The flood watch is a rain-only estimate from forecast rainfall. It is not a rive
 2b. Camera snapshots every 1 to 3 minutes (this PR)
 3. Full research view and editable steps
 4. Companion picker, animated icons, tablet panel, motion (done)
-5. Local agent for the Bambu A1 Mini
+5. Local agent for the Bambu A1 Mini: live status (this PR); print silhouette and printer camera next
 
 The heat index is computed from forecast temperature and humidity. It is an estimate, not an official PAGASA reading.
