@@ -1,0 +1,6 @@
+{
+  "ip": "PASTE the printer's IP address, for example 192.168.1.50",
+  "serial": "PASTE the printer's serial number",
+  "access_code": "PASTE the 8-character access code from the printer's network screen",
+  "interval": 30
+}

@@ -7,12 +7,15 @@
  * GET  ?token=...                 -> { updatedAt, events[], tasks[], writing[], focus[], research[], cameraAt }
  * GET  ?token=...&action=camera   -> { image (base64 JPEG), at } of the latest camera snapshot
  * POST ?token=...&action=camera   -> stores a snapshot sent by agent/camera.py
+ * GET  ?token=...&action=printer  -> { printer (object), at } latest printer status
+ * POST ?token=...&action=printer  -> stores the status sent by agent/printer.py
  * Protected by a token stored in Script Properties (key: TOKEN).
  */
 
 var DAYS_AHEAD = 7;
 var CAM_TTL = 21600;      // seconds a snapshot is kept (6 h is the most the cache allows)
 var CAM_MAX = 98000;      // cache values are limited to 100 KB
+var PRN_MAX = 8000;       // printer status is a few hundred bytes; refuse anything big
 
 function doGet(e) {
   try {
@@ -20,6 +23,7 @@ function doGet(e) {
     var given = e && e.parameter ? e.parameter.token : '';
     if (!token || given !== token) return json_({ error: 'unauthorized' });
     if (e.parameter.action === 'camera') return json_(camera_());
+    if (e.parameter.action === 'printer') return json_(printer_());
 
     return json_({
       updatedAt: new Date().toISOString(),
@@ -41,6 +45,7 @@ function doPost(e) {
     var token = PropertiesService.getScriptProperties().getProperty('TOKEN');
     var given = e && e.parameter ? e.parameter.token : '';
     if (!token || given !== token) return json_({ error: 'unauthorized' });
+    if (e.parameter.action === 'printer') return storePrinter_(e);
     if (e.parameter.action !== 'camera') return json_({ error: 'unknown action' });
 
     var body = JSON.parse(e.postData.contents);
@@ -56,6 +61,24 @@ function doPost(e) {
   } catch (err) {
     return json_({ error: String(err) });
   }
+}
+
+// Printer status from agent/printer.py. Held in the script cache like the camera snapshot.
+function storePrinter_(e) {
+  var raw = e.postData.contents;
+  if (raw.length > PRN_MAX) return json_({ error: 'too large' });
+  var body = JSON.parse(raw);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return json_({ error: 'bad body' });
+  var cache = CacheService.getScriptCache();
+  cache.put('prn', JSON.stringify(body), CAM_TTL);
+  cache.put('prn_at', new Date().toISOString(), CAM_TTL);
+  return json_({ ok: true });
+}
+
+function printer_() {
+  var cache = CacheService.getScriptCache();
+  var raw = cache.get('prn');
+  return { printer: raw ? JSON.parse(raw) : null, at: cache.get('prn_at') || '' };
 }
 
 function camera_() {

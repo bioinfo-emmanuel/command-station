@@ -9,9 +9,9 @@ import { createPomo, renderPomo, updatePomoLive, primeAudio, chime, mmss } from 
 import { loadConfig, saveConfig, resetConfig } from './config.js';
 import { loadWeather } from './weather.js';
 import { assessFlood } from './flood.js';
-import { loadBackend, loadCamera, summarize } from './backend.js';
+import { loadBackend, loadCamera, loadPrinter, summarize } from './backend.js';
 import { sampleModel, fromBackend, dateKey } from './model.js';
-import { renderToday, renderTasks, renderWriting, renderFocus, renderResearch, FOCUS_GOAL_MIN, renderCamera, renderPrinter, camAge, CAM_FRESH_MIN } from './cards.js';
+import { renderToday, renderTasks, renderWriting, renderFocus, renderResearch, FOCUS_GOAL_MIN, renderCamera, renderPrinter, camAge, CAM_FRESH_MIN, PRN_FRESH_MIN } from './cards.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -24,6 +24,7 @@ const state = {
   backend: null, // raw feed once connected
   model: sampleModel(),
   cam: null, // { image, at } from the camera script, once the data link is connected
+  prn: null, // { p, at } from the printer script
   lastBackendAt: null,
   lastWeatherAt: null,
   rainSoon: false,
@@ -119,6 +120,13 @@ function camMode(now = new Date()) {
   const c = state.cam;
   return c && c.image && c.at && (now - c.at) / 60000 <= CAM_FRESH_MIN ? 'live' : 'resting';
 }
+function printerPill(l) {
+  const m = prnMode();
+  if (m === 'sample') return ['Printer', l.printer, l.printer === 'printing' ? 'busy' : 'off'];
+  if (m === 'resting') return ['Printer', 'resting', 'off'];
+  const s = state.prn.p.state;
+  return ['Printer', s, s === 'printing' || s === 'preparing' ? 'busy' : s === 'failed' ? 'warning' : 'off'];
+}
 function cameraPill(l) {
   const m = camMode();
   if (m === 'sample') return ['Camera', l.camera, l.camera === 'linked' ? 'ok' : 'off'];
@@ -136,7 +144,7 @@ function renderPills() {
   const items = [
     ['Laptop', l.laptop, l.laptop === 'asleep' ? 'off' : 'ok'],
     cameraPill(l),
-    ['Printer', l.printer, l.printer === 'printing' ? 'busy' : 'off'],
+    printerPill(l),
     ['Flood watch', floodText, f.state === 'normal' ? 'ok' : f.state],
   ];
   const dots = items.map(([name, text, tone]) =>
@@ -248,6 +256,7 @@ function renderTabletTile() {
     feeds: [
       { name: 'Calendar', at: state.lastBackendAt, maxMin: 15, mode: live },
       { name: 'Camera', at: cam && cam.at, maxMin: CAM_FRESH_MIN, mode: live, soft: true },
+      { name: 'Printer', at: state.prn && state.prn.at, maxMin: PRN_FRESH_MIN, mode: live, soft: true },
       { name: 'Weather', at: state.lastWeatherAt, maxMin: 45, mode: state.weatherSource === 'sample' ? 'sample' : 'live' },
     ],
   }));
@@ -259,9 +268,17 @@ function renderCam() {
   if (mode === 'live') state.camShown = stamp;
   put('card-camera', renderCamera({ mode, online: laptopOnline(), image: c.image, at: c.at, fade }));
 }
+function prnMode() {
+  if (!state.cfg.backend) return 'sample';
+  const r = state.prn;
+  return r && r.p && r.at && (Date.now() - r.at) / 60000 <= PRN_FRESH_MIN ? 'live' : 'resting';
+}
+function renderPrn() {
+  put('card-printer', renderPrinter({ mode: prnMode(), online: laptopOnline(), p: state.prn && state.prn.p, now: new Date() }));
+}
 function renderMid() {
   renderCam();
-  put('card-printer', renderPrinter(laptopOnline()));
+  renderPrn();
 }
 
 /* ---------- focus timer ---------- */
@@ -362,6 +379,12 @@ async function refreshBackend() {
   return r;
 }
 
+async function refreshPrinter() {
+  if (!state.cfg.backend) { state.prn = null; renderPrn(); renderPills(); return; }
+  const r = await loadPrinter(state.cfg);
+  if (r.ok) state.prn = { p: r.printer, at: r.at };
+  renderPrn(); renderPills();
+}
 async function refreshCamera() {
   if (!state.cfg.backend) { state.cam = null; renderCam(); renderPills(); return; }
   const r = await loadCamera(state.cfg);
@@ -460,6 +483,7 @@ form.addEventListener('submit', (e) => {
   refreshWeather();
   refreshBackend();
   refreshCamera();
+  refreshPrinter();
 });
 
 /* ---------- boot ---------- */
@@ -483,8 +507,10 @@ setInterval(renderTabletTile, 30000);
 refreshWeather();
 refreshBackend();
 refreshCamera();
+refreshPrinter();
 setInterval(ageTick, 30 * 1000);
 setInterval(refreshCamera, 60 * 1000);
+setInterval(refreshPrinter, 30 * 1000);
 setInterval(refreshWeather, 15 * 60 * 1000);
 setInterval(refreshBackend, 5 * 60 * 1000);
 

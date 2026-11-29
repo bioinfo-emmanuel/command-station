@@ -202,7 +202,7 @@ export function renderCamera(cam, now = new Date()) {
     <div class="cam-view">${scene}</div>${foot}`;
 }
 
-export function renderPrinter(online) {
+function samplePrinter(online) {
   const head = `<div class="row" style="gap:12px"><h2 class="h2 hi">${icon('printer')}Bambu Lab A1 Mini</h2>${SAMPLE}
       ${online ? '<div class="prn-pill"><i class="live-dot"></i>Printing</div>' : '<div class="cnt">Paused</div>'}
       <span style="flex:1"></span><div class="fil"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.6"/></svg>Filament<div class="trk"><i></i></div>68%</div>
@@ -221,4 +221,51 @@ export function renderPrinter(online) {
       <div style="position:absolute;left:20px;right:20px;top:120px;height:8px;border-radius:4px;background:var(--ink);opacity:0.18"></div></div>
     <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:8px"><b style="font-size:24px;font-weight:800;letter-spacing:-0.02em">Live print data is paused</b><span class="muted" style="font-size:16px;line-height:1.4">Nozzle, bed and layer stats arrive through the laptop. Last seen: bracket_v3_x4.3mf finished at 11:48 PM.</span></div>
     <div style="display:flex;flex-direction:column;gap:10px;flex:none"><div class="sm" style="width:150px"><span>Last job</span><b>3h 12m</b></div><div class="sm" style="width:150px"><span>Prints today</span><b>2</b></div></div></div>`;
+}
+
+/* ---------- Printer (live status from agent/printer.py) ---------- */
+export const PRN_FRESH_MIN = 5; // status older than this counts as resting
+const hm = (d) => `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`;
+const hmAp = (d) => `${hm(d)} ${d.getHours() >= 12 ? 'PM' : 'AM'}`;
+const dur = (min) => (min >= 60 ? `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, '0')}m` : `${Math.max(0, Math.round(min))}m`);
+const PRN_PILL = { printing: 'Printing', paused: 'Paused', preparing: 'Preparing', finished: 'Finished', failed: 'Needs attention', idle: 'Idle' };
+
+function idleBody(title, text, stats) {
+  return `<div class="prn-body" style="gap:26px;height:150px">
+    <div style="position:relative;width:150px;height:150px;flex:none;border-radius:26px;background:var(--lav-soft);overflow:hidden">
+      <div class="nz" style="position:absolute;left:67px;top:28px;width:16px;height:22px;border-radius:5px 5px 8px 8px;background:var(--ink)"></div>
+      <div class="ly" style="position:absolute;left:30px;top:104px;width:90px;height:12px;border-radius:6px;background:var(--orange)"></div>
+      <div class="ly" style="position:absolute;left:30px;top:90px;width:90px;height:12px;border-radius:6px;background:var(--lav-d);animation-delay:-1.1s"></div>
+      <div class="ly" style="position:absolute;left:30px;top:76px;width:90px;height:12px;border-radius:6px;background:var(--orange);animation-delay:-2.2s"></div>
+      <div class="ly" style="position:absolute;left:30px;top:62px;width:90px;height:12px;border-radius:6px;background:var(--lav-d);animation-delay:-3.3s"></div>
+      <div style="position:absolute;left:20px;right:20px;top:120px;height:8px;border-radius:4px;background:var(--ink);opacity:0.18"></div></div>
+    <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:8px"><b style="font-size:24px;font-weight:800;letter-spacing:-0.02em">${title}</b><span class="muted" style="font-size:16px;line-height:1.4">${text}</span></div>
+    <div style="display:flex;flex-direction:column;gap:10px;flex:none">${stats}</div></div>`;
+}
+const sm = (label, val) => `<div class="sm" style="width:150px"><span>${label}</span><b>${val}</b></div>`;
+
+/* o: { mode: 'sample' | 'live' | 'resting', online, p (last status or null), now } */
+export function renderPrinter(o) {
+  if (o.mode === 'sample') return samplePrinter(o.online);
+  const p = o.p || null, now = o.now || new Date();
+  const live = o.mode === 'live' && p;
+  const state = live ? p.state : 'resting';
+  const pill = state === 'printing' ? '<div class="prn-pill"><i class="live-dot"></i>Printing</div>' : `<div class="cnt">${live ? PRN_PILL[state] || 'Idle' : 'Resting'}</div>`;
+  const head = `<div class="row" style="gap:12px"><h2 class="h2 hi">${icon('printer')}Bambu Lab A1 Mini</h2>${pill}<span style="flex:1"></span>${p && p.file ? `<span class="muted" style="font-size:14px">${esc(p.file)}</span>` : ''}</div>`;
+  if (live && (state === 'printing' || state === 'paused' || state === 'preparing')) {
+    const pct = Math.max(0, Math.min(100, p.pct)), dash = ((pct / 100) * 377).toFixed(1);
+    const done = p.remainMin > 0 ? hm(new Date(now.getTime() + p.remainMin * 60000)) : '–';
+    return `${head}<div class="prn-body"><div class="ring"><svg width="150" height="150" viewBox="0 0 150 150" fill="none" role="img" aria-label="Print ${pct} percent complete"><circle cx="75" cy="75" r="60" stroke-width="16" style="stroke:var(--track)"/><circle cx="75" cy="75" r="60" stroke-width="16" stroke-linecap="round" stroke-dasharray="${dash} 377" transform="rotate(-90 75 75)" style="stroke:var(--orange)"/></svg><div><b>${pct}%</b><span>complete</span></div></div>
+      <div class="stats"><div class="sm"><span>Time left</span><b>${p.remainMin > 0 ? dur(p.remainMin) : '–'}</b></div><div class="sm"><span>Layer</span><b>${p.layer}${p.layers ? `<small>/${p.layers}</small>` : ''}</b></div><div class="sm"><span>Done at</span><b>${done}</b></div><div class="sm"><span>Nozzle</span><b>${p.nozzle}°</b></div><div class="sm"><span>Bed</span><b>${p.bed}°</b></div><div class="sm"><span>Part fan</span><b>${p.fan == null ? '–' : p.fan + '%'}</b></div></div></div>`;
+  }
+  const last = p && p.last, today = p && p.printsToday != null ? p.printsToday : '–';
+  const lastEnd = last && last.end ? hmAp(new Date(last.end)) : '';
+  const stats = sm('Last job', last ? dur(last.minutes) : '–') + sm('Prints today', today);
+  if (!live) {
+    const seen = last ? `Last job: ${esc(last.file)}${lastEnd ? ` finished at ${lastEnd}` : ''}.` : 'No print seen yet.';
+    return `${head}${idleBody('Live print data is paused', `Nozzle, bed and layer stats arrive through the laptop (or the printer being on). ${seen}`, stats)}`;
+  }
+  if (state === 'finished') return `${head}${idleBody('Print finished', `${esc(p.file || 'The job')} is done${lastEnd ? ` · finished at ${lastEnd}` : ''}. Nozzle ${p.nozzle}°, bed ${p.bed}°.`, stats)}`;
+  if (state === 'failed') return `${head}${idleBody('Print stopped', 'The printer reported a problem. Check its screen.', stats)}`;
+  return `${head}${idleBody('Printer is idle', `Nozzle ${p.nozzle}° · bed ${p.bed}°. Ready for the next job.`, stats)}`;
 }
